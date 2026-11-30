@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, apiErrorResponse, parseBody, ApiError } from "@/lib/api-auth";
 import { eventSchema } from "@/lib/validators";
+import { resolveAgeGroupIdForUpdate } from "@/lib/age-groups";
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -9,8 +10,9 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     const { id } = await params;
     const body = await req.json().catch(() => ({}));
     const data = parseBody(eventSchema, body);
+    const ageGroupId = await resolveAgeGroupIdForUpdate(data.ageGroupId);
 
-    const event = await prisma.event.update({ where: { id }, data });
+    const event = await prisma.event.update({ where: { id }, data: { ...data, ageGroupId } });
     return NextResponse.json({ event });
   } catch (err) {
     return apiErrorResponse(err);

@@ -3,7 +3,7 @@ import { toScoreBreakdown } from "@/lib/scoring";
 import { getPerformanceOne, getPerformanceTwo } from "@/lib/performances";
 import { provinces, provinceLabels } from "@/lib/validators";
 import { ApiError } from "@/lib/api-auth";
-import { getGroupingMode, studentWhereForGroupingMode, type GroupingMode } from "@/lib/grouping";
+import { getGroupingMode, isClubMode, studentWhereForGroupingMode, type GroupingMode } from "@/lib/grouping";
 import type { Gender, Province, Team } from "@prisma/client";
 
 type TeamValue = "A" | "B";
@@ -38,10 +38,17 @@ interface ScoredStudent {
   marks: RoundMark[];
 }
 
-async function requireEvent(eventId: string) {
+export async function requireEvent(eventId: string) {
   const event = await prisma.event.findUnique({ where: { id: eventId } });
   if (!event) throw new ApiError(404, "Event not found");
   return event;
+}
+
+/** Age-grouped club mode only has All Rounders and Performance Two results. */
+function rejectAgeClubMode(mode: GroupingMode, resultName: string): void {
+  if (mode === "AGE_CLUB") {
+    throw new ApiError(400, `${resultName} results are not available in age-grouped club mode (X-Grouping-Mode: 3)`);
+  }
 }
 
 interface DecimalScoreFields {
@@ -81,7 +88,7 @@ function toRoundMark(entry: DecimalScoreFields): RoundMark {
   };
 }
 
-function toRoundMarks(entries: DecimalScoreFields[]): RoundMark[] {
+export function toRoundMarks(entries: DecimalScoreFields[]): RoundMark[] {
   return entries
     .slice()
     .sort((a, b) => a.round - b.round)
@@ -94,7 +101,7 @@ function toRoundMarks(entries: DecimalScoreFields[]): RoundMark[] {
  * round 1 has been submitted so far, that's the only score averaged, never
  * padded with a phantom zero for the missing round).
  */
-function averageFinalScore(entries: DecimalScoreFields[]): number {
+export function averageFinalScore(entries: DecimalScoreFields[]): number {
   const scores = entries.map((e) => toScoreBreakdown(e as Parameters<typeof toScoreBreakdown>[0]).finalScore);
   return Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 1000) / 1000;
 }
@@ -149,7 +156,7 @@ function sortDescending(students: ScoredStudent[]): ScoredStudent[] {
 }
 
 /** Competition ranking: ties share a rank, the next distinct score's rank skips accordingly (1,2,2,4). */
-function assignRanks<T>(sorted: T[], scoreOf: (row: T) => number): (T & { rank: number })[] {
+export function assignRanks<T>(sorted: T[], scoreOf: (row: T) => number): (T & { rank: number })[] {
   const ranked: (T & { rank: number })[] = [];
   for (let i = 0; i < sorted.length; i++) {
     const tiedWithPrevious = i > 0 && scoreOf(sorted[i]) === scoreOf(sorted[i - 1]);
@@ -250,6 +257,7 @@ export async function getTeamPerformanceResults(eventId: string): Promise<TeamPe
     scoredStudentsFor(eventId, performance.id, { onlyRoundOne: true }),
     getGroupingMode(),
   ]);
+  rejectAgeClubMode(mode, "Team Performance");
 
   const eligible = students.filter((s) => s.team !== null);
   const buckets = buildScoredStudentBuckets(eligible, mode);
@@ -354,6 +362,7 @@ export async function getTopEightResults(eventId: string): Promise<TopEightRespo
     scoredStudentsFor(eventId, performance.id),
     getGroupingMode(),
   ]);
+  rejectAgeClubMode(mode, "Top Eight");
 
   const base = {
     eventId,
@@ -423,7 +432,7 @@ export async function getPerformanceTwoResults(eventId: string): Promise<Perform
   // Only rank students that belong to the active grouping mode - a club-mode
   // request should never mix in province-assigned students, and vice versa.
   const students =
-    mode === "CLUB" ? allStudents.filter((s) => s.clubId != null) : allStudents.filter((s) => s.province != null);
+    isClubMode(mode) ? allStudents.filter((s) => s.clubId != null) : allStudents.filter((s) => s.province != null);
 
   const top8WithTies = topWithTies(sortDescending(students), 8);
 

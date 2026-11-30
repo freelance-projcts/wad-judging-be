@@ -14,6 +14,7 @@ tags:
   - name: Auth
   - name: Students
   - name: Clubs
+  - name: Age Groups
   - name: Events
   - name: Judges
   - name: Performances
@@ -45,8 +46,11 @@ components:
       in: header
       name: X-Grouping-Mode
       required: false
-      description: "1 = province (default), 2 = club"
-      schema: { type: string, enum: ["1", "2"], default: "1" }
+      description: >
+        1 = province (default), 2 = club, 3 = age-grouped club (club students
+        bucketed by age group - only All Rounders and Performance Two results
+        exist in this mode; Team Performance and Top Eight return 400).
+      schema: { type: string, enum: ["1", "2", "3"], default: "1" }
   schemas:
     Error:
       type: object
@@ -76,6 +80,10 @@ components:
           nullable: true
           enum: [WESTERN, CENTRAL, SOUTHERN, NORTHERN, EASTERN, NORTH_WESTERN, NORTH_CENTRAL, UVA, SABARAGAMUWA]
         clubId: { type: string, nullable: true }
+        ageGroupId:
+          type: string
+          nullable: true
+          description: Omit on create for the default "Open" age group; null on PATCH resets it to Open.
         team: { type: string, enum: [A, B], nullable: true }
         photoUrl: { type: string, nullable: true }
     Club:
@@ -83,6 +91,125 @@ components:
       properties:
         id: { type: string }
         name: { type: string }
+    AgeGroup:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string, example: Under 19 }
+        isDefault: { type: boolean, description: 'True only for "Open", the fallback group. It cannot be deleted.' }
+    AgeGroupPerformanceScore:
+      type: object
+      properties:
+        hasMark: { type: boolean }
+        finalScore: { type: number, nullable: true }
+        marks:
+          type: array
+          items: { $ref: "#/components/schemas/RoundMark" }
+    AgeGroupAllRounderResult:
+      type: object
+      description: GET /results/all-rounders response in age-grouped club mode (X-Grouping-Mode 3).
+      properties:
+        groupBy: { type: string, enum: [AGE_CLUB] }
+        performanceOneId: { type: string }
+        performanceTwoId: { type: string }
+        ageGroups:
+          type: array
+          items:
+            type: object
+            properties:
+              ageGroupId: { type: string }
+              ageGroupName: { type: string }
+              rankedBy: { type: string, enum: [PERFORMANCE_1, PERFORMANCE_2] }
+              students:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    rank: { type: integer }
+                    studentId: { type: string }
+                    code: { type: string }
+                    fullName: { type: string }
+                    gender: { type: string }
+                    clubId: { type: string, nullable: true }
+                    clubName: { type: string, nullable: true }
+                    team: { type: string, nullable: true, enum: [A, B, null] }
+                    performanceOneTotal: { type: number }
+                    performanceTwoTotal: { type: number }
+                    performanceOneEventsScored: { type: integer }
+                    performanceTwoEventsScored: { type: integer }
+                    events:
+                      type: array
+                      description: Events of the student's gender that are Open or for their age group. Round 1 marks only.
+                      items:
+                        type: object
+                        properties:
+                          eventId: { type: string }
+                          eventName: { type: string }
+                          selectedForPerformanceTwo: { type: boolean }
+                          performanceOne: { $ref: "#/components/schemas/AgeGroupPerformanceScore" }
+                          performanceTwo: { $ref: "#/components/schemas/AgeGroupPerformanceScore" }
+    AgeGroupPerformanceTwoResult:
+      type: object
+      description: GET /results/performance-two response in age-grouped club mode (X-Grouping-Mode 3).
+      properties:
+        groupBy: { type: string, enum: [AGE_CLUB] }
+        eventId: { type: string }
+        eventName: { type: string }
+        performanceId: { type: string }
+        performanceName: { type: string }
+        ageGroups:
+          type: array
+          items:
+            type: object
+            properties:
+              ageGroupId: { type: string }
+              ageGroupName: { type: string }
+              students:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    rank: { type: integer, nullable: true, description: null until the student has a Performance 2 mark }
+                    studentId: { type: string }
+                    code: { type: string }
+                    fullName: { type: string }
+                    gender: { type: string }
+                    clubId: { type: string, nullable: true }
+                    clubName: { type: string, nullable: true }
+                    team: { type: string, nullable: true, enum: [A, B, null] }
+                    hasMark: { type: boolean }
+                    finalScore: { type: number, nullable: true }
+                    marks:
+                      type: array
+                      items: { $ref: "#/components/schemas/RoundMark" }
+                    selectedAt: { type: string, format: date-time }
+                    selectedBy:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        name: { type: string }
+    PerformanceTwoSelection:
+      type: object
+      description: A club student sent through to Performance 2 for one event (age-grouped club mode).
+      properties:
+        id: { type: string }
+        studentId: { type: string }
+        eventId: { type: string }
+        selectedById: { type: string }
+        createdAt: { type: string, format: date-time }
+        student: { $ref: "#/components/schemas/Student" }
+        event:
+          type: object
+          properties:
+            id: { type: string }
+            name: { type: string }
+            gender: { type: string }
+            ageGroupId: { type: string, nullable: true }
+        selectedBy:
+          type: object
+          properties:
+            id: { type: string }
+            name: { type: string }
     Event:
       type: object
       properties:
@@ -92,6 +219,14 @@ components:
         status: { type: string, enum: [OPEN, PERFORMANCE_1_COMPLETE, PERFORMANCE_2_COMPLETE], default: OPEN }
         defaultPerformanceId: { type: string, nullable: true }
         supportsMultipleRounds: { type: boolean }
+        ageGroupId:
+          type: string
+          nullable: true
+          description: >
+            The age group this event is for. "Open" (the default when omitted)
+            takes students of every age group; any other value only takes
+            students in that age group. Event names are unique per
+            name + gender + age group.
     Performance:
       type: object
       properties:
@@ -290,6 +425,9 @@ paths:
           name: clubId
           schema: { type: string }
         - in: query
+          name: ageGroupId
+          schema: { type: string }
+        - in: query
           name: team
           schema: { type: string, enum: [A, B] }
         - in: query
@@ -319,8 +457,9 @@ paths:
       summary: Create a student (admin only)
       description: >
         Which of province/clubId is required depends on the X-Grouping-Mode
-        header (1 = province, default; 2 = club) - the other is force-cleared
-        server-side regardless of what's sent for it.
+        header (1 = province, default; 2 or 3 = club) - the other is
+        force-cleared server-side regardless of what's sent for it.
+        ageGroupId is optional; omitted means the default "Open" age group.
       parameters:
         - $ref: "#/components/parameters/GroupingModeHeader"
       requestBody:
@@ -509,10 +648,223 @@ paths:
         "200": { description: Deleted }
         "409": { description: Club has students assigned }
 
+  /age-groups:
+    get:
+      tags: [Age Groups]
+      summary: List age groups (default "Open" first)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ageGroups:
+                    type: array
+                    items: { $ref: "#/components/schemas/AgeGroup" }
+    post:
+      tags: [Age Groups]
+      summary: Create an age group (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, example: Under 19 }
+      responses:
+        "201": { description: Age group created }
+        "403": { description: Admin access required }
+        "409": { description: An age group with this name already exists }
+
+  /age-groups/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    patch:
+      tags: [Age Groups]
+      summary: Rename an age group (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+      responses:
+        "200": { description: Updated }
+        "403": { description: Admin access required }
+    delete:
+      tags: [Age Groups]
+      summary: Delete an age group (admin only)
+      description: Blocked for the default "Open" group and for any group students or events are assigned to.
+      responses:
+        "200": { description: Deleted }
+        "404": { description: Age group not found }
+        "409": { description: Default group, or students/events are assigned to it }
+
+  /age-groups/marks:
+    get:
+      tags: [Age Groups, Marks]
+      summary: Marks roster for age-grouped club mode (performance / event / age group / club dropdowns)
+      description: >
+        Club students of the event's gender who are eligible for its age group
+        (an "Open" event takes every age group), each with their marks for the
+        chosen performance + event, a pendingEditRequest flag per mark, and
+        selectedForPerformanceTwo. For Performance 2, only students sent
+        through for this event are listed.
+      parameters:
+        - in: query
+          name: performanceId
+          required: true
+          schema: { type: string }
+        - in: query
+          name: eventId
+          required: true
+          schema: { type: string }
+        - in: query
+          name: ageGroupId
+          schema: { type: string }
+        - in: query
+          name: clubId
+          schema: { type: string }
+        - in: query
+          name: search
+          schema: { type: string }
+          description: "Search by name or ID code (alias: q)"
+        - in: query
+          name: page
+          schema: { type: integer, default: 1 }
+        - in: query
+          name: pageSize
+          schema: { type: integer, default: 20, maximum: 100 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  eventId: { type: string }
+                  eventName: { type: string }
+                  performanceId: { type: string }
+                  performanceName: { type: string }
+                  items:
+                    type: array
+                    items:
+                      allOf:
+                        - $ref: "#/components/schemas/Student"
+                        - type: object
+                          properties:
+                            club: { $ref: "#/components/schemas/Club" }
+                            ageGroup: { $ref: "#/components/schemas/AgeGroup" }
+                            selectedForPerformanceTwo: { type: boolean }
+                            marks:
+                              type: array
+                              items: { $ref: "#/components/schemas/MarkEntry" }
+                  total: { type: integer }
+                  page: { type: integer }
+                  pageSize: { type: integer }
+                  totalPages: { type: integer }
+        "400": { description: performanceId or eventId missing }
+        "404": { description: Event or performance not found }
+
+  /performance-two/selections:
+    get:
+      tags: [Results]
+      summary: List students sent through to Performance 2 (age-grouped club mode)
+      parameters:
+        - in: query
+          name: eventId
+          schema: { type: string }
+        - in: query
+          name: ageGroupId
+          schema: { type: string }
+        - in: query
+          name: clubId
+          schema: { type: string }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  selections:
+                    type: array
+                    items: { $ref: "#/components/schemas/PerformanceTwoSelection" }
+    post:
+      tags: [Results]
+      summary: Send club students through to Performance 2 for an event (judges and admins)
+      description: >
+        Each student must be a club student of the event's gender and eligible
+        for its age group. Allowed at any time. Re-selecting an
+        already-selected student is a no-op, so the call is safe to repeat.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [eventId, studentIds]
+              properties:
+                eventId: { type: string }
+                studentIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  items: { type: string }
+      responses:
+        "201":
+          description: The selections for these students on this event
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  selections:
+                    type: array
+                    items: { $ref: "#/components/schemas/PerformanceTwoSelection" }
+        "400": { description: "A student isn't a club student, doesn't match the event's gender, or isn't in its age group" }
+        "404": { description: Event not found }
+
+  /performance-two/selections/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    delete:
+      tags: [Results]
+      summary: Take a student back out of Performance 2 for an event
+      responses:
+        "200": { description: Removed }
+        "404": { description: Selection not found }
+        "409": { description: The student already has Performance 2 marks for this event }
+
   /events:
     get:
       tags: [Events]
-      summary: List events, optionally filtered by gender
+      summary: List events, optionally filtered by gender, search, or age group
+      parameters:
+        - in: query
+          name: gender
+          schema: { type: string, enum: [MALE, FEMALE, OTHER] }
+        - in: query
+          name: search
+          schema: { type: string }
+        - in: query
+          name: ageGroupId
+          schema: { type: string }
       responses:
         "200": { description: OK }
     post:
@@ -530,8 +882,11 @@ paths:
                 gender: { type: string, enum: [MALE, FEMALE, OTHER] }
                 defaultPerformanceId: { type: string, nullable: true, description: "Which performance's marks count toward All-Rounders for this event" }
                 supportsMultipleRounds: { type: boolean, default: false, description: "Whether this event accepts a round 2 mark submission" }
+                ageGroupId: { type: string, nullable: true, description: 'Omit for the default "Open" age group' }
       responses:
         "201": { description: Created }
+        "404": { description: Age group not found }
+        "409": { description: An event with this name, gender, and age group already exists }
 
   /events/{id}:
     parameters:
@@ -554,6 +909,7 @@ paths:
                 gender: { type: string, enum: [MALE, FEMALE, OTHER] }
                 defaultPerformanceId: { type: string, nullable: true }
                 supportsMultipleRounds: { type: boolean, description: "Omit to leave unchanged" }
+                ageGroupId: { type: string, nullable: true, description: 'Omit to leave unchanged; null resets it to "Open"' }
       responses:
         "200": { description: Updated }
     delete:
@@ -796,7 +1152,8 @@ paths:
         one of `provinces`/`clubs` is populated per `groupBy`; the other is [].
         teamTotal counts the top 5 per team in province mode, or the top 3
         per team in club mode (the rest are still shown, with
-        countedTowardTotal: false).
+        countedTowardTotal: false). Not available in age-grouped club mode
+        (X-Grouping-Mode: 3) - returns 400.
       parameters:
         - in: query
           name: eventId
@@ -888,7 +1245,8 @@ paths:
         Club mode does NOT bucket per club; it's a single flat ranking of the
         top 10 (plus ties) across every club-assigned student - see the
         top-level `students` array instead, with each row's own
-        clubId/clubName showing which club it's from.
+        clubId/clubName showing which club it's from. Not available in
+        age-grouped club mode (X-Grouping-Mode: 3) - returns 400.
       parameters:
         - in: query
           name: eventId
@@ -1010,12 +1368,24 @@ paths:
       description: >
         Scoped to the active grouping mode (X-Grouping-Mode) - province mode
         only ranks students with a province, club mode only those with a
-        club. The two are never mixed in the same ranking.
+        club. The two are never mixed in the same ranking. In age-grouped club
+        mode (X-Grouping-Mode: 3) the response is instead an
+        AgeGroupPerformanceTwoResult (see Schemas): the students judges sent
+        through to Performance 2 for this event, per age group, ranked on
+        their Performance 2 score (unscored students last, rank null).
       parameters:
         - in: query
           name: eventId
           required: true
           schema: { type: string }
+        - in: query
+          name: ageGroupId
+          schema: { type: string }
+          description: Age-grouped club mode only
+        - in: query
+          name: clubId
+          schema: { type: string }
+          description: Age-grouped club mode only
         - $ref: "#/components/parameters/GroupingModeHeader"
       responses:
         "200":
@@ -1058,9 +1428,24 @@ paths:
         Scoped to the active grouping mode (X-Grouping-Mode) - province mode
         only includes students with a province, club mode only those with a
         club; the `province`/`clubId` query filters narrow further within
-        that scope rather than overriding it.
+        that scope rather than overriding it. In age-grouped club mode
+        (X-Grouping-Mode: 3) the response is instead an
+        AgeGroupAllRounderResult (see Schemas): a leaderboard per age group
+        with separate Performance 1 and Performance 2 totals, ranked on the
+        Performance 2 total once anyone in that age group has a Performance 2
+        mark (Performance 1 total before that).
       parameters:
         - $ref: "#/components/parameters/GroupingModeHeader"
+        - in: query
+          name: ageGroupId
+          schema: { type: string }
+          description: Age-grouped club mode only
+        - in: query
+          name: eventId
+          schema: { type: string }
+          description: >
+            Age-grouped club mode only - scores just this event and lists only
+            students eligible for it (its gender, and its age group unless it's Open)
         - in: query
           name: gender
           schema: { type: string, enum: [MALE, FEMALE, OTHER] }

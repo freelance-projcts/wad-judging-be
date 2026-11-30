@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAdmin, requireSession, apiErrorResponse, parseBody, ApiError } from "@/lib/api-auth";
 import { studentSchema, genders, provinces, teams, normalizeEnumParam } from "@/lib/validators";
 import { getGroupingMode, studentWhereForGroupingMode } from "@/lib/grouping";
+import { resolveAgeGroupIdForCreate } from "@/lib/age-groups";
 import type { Prisma, Province } from "@prisma/client";
 
 const DEFAULT_PAGE_SIZE = 20;
@@ -28,6 +29,7 @@ export async function GET(req: NextRequest) {
     const gender = normalizeEnumParam(searchParams.get("gender"), genders);
     const province = normalizeEnumParam(searchParams.get("province"), provinces);
     const clubId = searchParams.get("clubId")?.trim() || undefined;
+    const ageGroupId = searchParams.get("ageGroupId")?.trim() || undefined;
     const team = normalizeEnumParam(searchParams.get("team"), teams);
     const page = parsePositiveInt(searchParams.get("page"), 1);
     const pageSize = parsePositiveInt(searchParams.get("pageSize"), DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE);
@@ -50,6 +52,7 @@ export async function GET(req: NextRequest) {
     if (gender.value) where.gender = gender.value;
     if (province.value) where.province = province.value;
     if (clubId) where.clubId = clubId;
+    if (ageGroupId) where.ageGroupId = ageGroupId;
     if (team.value) where.team = team.value;
 
     const [items, total] = await prisma.$transaction([
@@ -94,6 +97,8 @@ export async function POST(req: NextRequest) {
       province = null;
     }
 
+    const ageGroupId = await resolveAgeGroupIdForCreate(data.ageGroupId);
+
     const student = await prisma.student.create({
       data: {
         code: data.code,
@@ -101,6 +106,7 @@ export async function POST(req: NextRequest) {
         gender: data.gender,
         province,
         clubId,
+        ageGroupId,
         photoUrl: data.photoUrl ?? null,
         team: data.team ?? null,
       },
