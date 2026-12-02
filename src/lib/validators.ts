@@ -113,6 +113,12 @@ export const performanceTwoSelectionSchema = z.object({
   studentIds: z.array(z.string().min(1)).min(1, "Select at least one student").max(200),
 });
 
+/** Send/remove students to Performance 2 for every event of their age group. */
+export const ageGroupPerformanceTwoSelectionSchema = z.object({
+  ageGroupId: z.string().min(1),
+  studentIds: z.array(z.string().min(1)).min(1, "Select at least one student").max(200),
+});
+
 export const eventSchema = z.object({
   name: z.string().trim().min(1, "Event name is required").max(100),
   gender: z.enum(genders),

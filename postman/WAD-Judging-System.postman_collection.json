@@ -701,6 +701,35 @@
               ]
             }
           }
+        },
+        {
+          "name": "Age group overview (all events)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "No eventId: every event of the age group (default: Open) with each student's best score per event and their total, ranked high to low. Optional: clubId, gender, search, page, pageSize.",
+            "url": {
+              "raw": "{{baseUrl}}/age-groups/marks?performanceId={{performanceOneId}}&ageGroupId={{ageGroupId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "age-groups",
+                "marks"
+              ],
+              "query": [
+                {
+                  "key": "performanceId",
+                  "value": "{{performanceOneId}}"
+                },
+                {
+                  "key": "ageGroupId",
+                  "value": "{{ageGroupId}}",
+                  "description": "optional - defaults to Open"
+                }
+              ]
+            }
+          }
         }
       ]
     },
@@ -780,6 +809,70 @@
                   "value": "{{clubId}}",
                   "description": "optional"
                 }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Send students to Performance 2 by age group",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Judges or admins. Selects each student for EVERY event of the age group that matches their gender. Each student must be a club student in that age group. Already-selected pairs are skipped.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ageGroupId\": \"{{ageGroupId}}\",\n  \"studentIds\": [\n    \"{{studentId}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/performance-two/age-group-selections",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "performance-two",
+                "age-group-selections"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Remove students from Performance 2 by age group",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Removes each student from all of the age group's events. 409 if any of them already has Performance 2 marks there.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ageGroupId\": \"{{ageGroupId}}\",\n  \"studentIds\": [\n    \"{{studentId}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/performance-two/age-group-selections",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "performance-two",
+                "age-group-selections"
               ]
             }
           }

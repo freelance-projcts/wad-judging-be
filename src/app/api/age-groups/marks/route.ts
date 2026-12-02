@@ -4,6 +4,8 @@ import { requirePerformanceAccess, apiErrorResponse, ApiError } from "@/lib/api-
 import { attachMarksToStudents } from "@/lib/mark-service";
 import { getPerformanceTwo } from "@/lib/performances";
 import { getDefaultAgeGroup } from "@/lib/age-groups";
+import { getAgeGroupOverview } from "@/lib/age-group-overview";
+import { Gender } from "@prisma/client";
 import type { Prisma } from "@prisma/client";
 
 const DEFAULT_PAGE_SIZE = 20;
@@ -22,7 +24,13 @@ function parsePositiveInt(value: string | null, fallback: number, max?: number):
  * only the students judges sent through for this event are listed. Each
  * student carries their marks for the chosen performance + event, the same
  * pendingEditRequest flag as GET /api/students/marks, and whether they're
- * selected for Performance 2.
+ * selected for Performance 2. Students are ordered by their best final score
+ * (high to low), unmarked students last.
+ *
+ * Without eventId it returns the age-group overview instead (mode "AGE_GROUP"):
+ * every event of ageGroupId (default: the "Open" group) with each student's
+ * best score per event and their total, ranked by total - see
+ * getAgeGroupOverview. Extra optional filter there: gender.
  */
 export async function GET(req: NextRequest) {
   try {
@@ -30,9 +38,23 @@ export async function GET(req: NextRequest) {
     const performanceId = searchParams.get("performanceId");
     const eventId = searchParams.get("eventId");
     if (!performanceId) throw new ApiError(400, "performanceId is required");
-    if (!eventId) throw new ApiError(400, "eventId is required");
-
     await requirePerformanceAccess(performanceId);
+
+    if (!eventId) {
+      const genderParam = searchParams.get("gender")?.trim().toUpperCase();
+      if (genderParam && !(genderParam in Gender)) throw new ApiError(400, "Invalid gender");
+      return NextResponse.json(
+        await getAgeGroupOverview({
+          performanceId,
+          ageGroupId: searchParams.get("ageGroupId")?.trim() || undefined,
+          clubId: searchParams.get("clubId")?.trim() || undefined,
+          gender: genderParam ? (genderParam as Gender) : undefined,
+          q: (searchParams.get("q") ?? searchParams.get("search"))?.trim() || undefined,
+          page: parsePositiveInt(searchParams.get("page"), 1),
+          pageSize: parsePositiveInt(searchParams.get("pageSize"), DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE),
+        })
+      );
+    }
 
     const [event, performance, performanceTwo, defaultAgeGroup] = await Promise.all([
       prisma.event.findUnique({ where: { id: eventId } }),
@@ -72,16 +94,42 @@ export async function GET(req: NextRequest) {
     }
     const where: Prisma.StudentWhereInput = { AND: and };
 
-    const [students, total] = await prisma.$transaction([
-      prisma.student.findMany({
-        where,
-        include: { club: true, ageGroup: true },
-        orderBy: [{ code: "asc" }],
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-      }),
-      prisma.student.count({ where }),
-    ]);
+    // Highest mark first: each student is ranked by their best final score
+    // for this performance + event (across rounds); unmarked students go last,
+    // ties and unmarked are ordered by code. Sorting needs every match, so the
+    // page is sliced after ranking.
+    const matches = await prisma.student.findMany({ where, select: { id: true, code: true } });
+    const bestScores = matches.length
+      ? await prisma.markEntry.groupBy({
+          by: ["studentId"],
+          where: { eventId, performanceId: performance.id, studentId: { in: matches.map((m) => m.id) } },
+          _max: { finalScore: true },
+        })
+      : [];
+    const bestByStudent = new Map(
+      bestScores.map((b) => [b.studentId, b._max.finalScore == null ? null : Number(b._max.finalScore)])
+    );
+    const ranked = [...matches].sort((a, b) => {
+      const sa = bestByStudent.get(a.id) ?? null;
+      const sb = bestByStudent.get(b.id) ?? null;
+      if (sa !== sb) {
+        if (sa == null) return 1;
+        if (sb == null) return -1;
+        return sb - sa;
+      }
+      return a.code.localeCompare(b.code);
+    });
+    const total = ranked.length;
+    const pageIds = ranked.slice((page - 1) * pageSize, page * pageSize).map((s) => s.id);
+    const pageOrder = new Map(pageIds.map((id, i) => [id, i]));
+    const students = pageIds.length
+      ? (
+          await prisma.student.findMany({
+            where: { id: { in: pageIds } },
+            include: { club: true, ageGroup: true },
+          })
+        ).sort((a, b) => pageOrder.get(a.id)! - pageOrder.get(b.id)!)
+      : [];
 
     const selected = students.length
       ? await prisma.performanceTwoSelection.findMany({
@@ -94,6 +142,7 @@ export async function GET(req: NextRequest) {
     const withMarks = await attachMarksToStudents(students, eventId, performance.id);
 
     return NextResponse.json({
+      mode: "EVENT",
       eventId,
       eventName: event.name,
       performanceId: performance.id,
