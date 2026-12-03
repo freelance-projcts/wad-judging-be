@@ -64,11 +64,12 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  judgeAssignments    JudgeAssignment[]
-  markEntries         MarkEntry[]       @relation("MarkEntryJudge")
-  editRequestsMade    EditRequest[]     @relation("EditRequestRequester")
-  editRequestsHandled EditRequest[]     @relation("EditRequestResolver")
-  notifications       Notification[]
+  judgeAssignments         JudgeAssignment[]
+  markEntries              MarkEntry[]               @relation("MarkEntryJudge")
+  editRequestsMade         EditRequest[]             @relation("EditRequestRequester")
+  editRequestsHandled      EditRequest[]             @relation("EditRequestResolver")
+  notifications            Notification[]
+  performanceTwoSelections PerformanceTwoSelection[] @relation("PerformanceTwoSelector")
 
   @@map("users")
 }
@@ -120,37 +121,45 @@ model Event {
   status                 EventStatus @default(OPEN)
   defaultPerformanceId   String?
   supportsMultipleRounds Boolean     @default(false)
+  ageGroupId             String?
   createdAt              DateTime    @default(now())
   updatedAt              DateTime    @updatedAt
 
-  markEntries        MarkEntry[]
-  defaultPerformance Performance? @relation("EventDefaultPerformance", fields: [defaultPerformanceId], references: [id], onDelete: SetNull)
+  markEntries              MarkEntry[]
+  performanceTwoSelections PerformanceTwoSelection[]
+  defaultPerformance       Performance?              @relation("EventDefaultPerformance", fields: [defaultPerformanceId], references: [id], onDelete: SetNull)
+  ageGroup                 AgeGroup?                 @relation(fields: [ageGroupId], references: [id], onDelete: Restrict)
 
-  @@unique([name, gender])
+  @@unique([name, gender, ageGroupId])
   @@index([defaultPerformanceId])
   @@index([status])
+  @@index([ageGroupId])
   @@map("events")
 }
 
 model Student {
-  id        String    @id @default(cuid())
-  code      String    @unique
-  fullName  String
-  gender    Gender
-  province  Province?
-  clubId    String?
-  photoUrl  String?
-  team      Team?
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  id         String    @id @default(cuid())
+  code       String    @unique
+  fullName   String
+  gender     Gender
+  province   Province?
+  clubId     String?
+  ageGroupId String?
+  photoUrl   String?
+  team       Team?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
 
-  club        Club?       @relation(fields: [clubId], references: [id], onDelete: Restrict)
-  markEntries MarkEntry[]
+  club                     Club?                     @relation(fields: [clubId], references: [id], onDelete: Restrict)
+  ageGroup                 AgeGroup?                 @relation(fields: [ageGroupId], references: [id], onDelete: Restrict)
+  markEntries              MarkEntry[]
+  performanceTwoSelections PerformanceTwoSelection[]
 
   @@index([province])
   @@index([gender])
   @@index([team])
   @@index([clubId])
+  @@index([ageGroupId])
   @@map("students")
 }
 
@@ -163,6 +172,37 @@ model Club {
   students Student[]
 
   @@map("clubs")
+}
+
+/// "Open" (isDefault) is the fallback for any student or event created without an age group.
+model AgeGroup {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  students Student[]
+  events   Event[]
+
+  @@map("age_groups")
+}
+
+/// A student picked by a judge to go through to Performance 2 for one event (age-grouped club mode).
+model PerformanceTwoSelection {
+  id           String   @id @default(cuid())
+  studentId    String
+  eventId      String
+  selectedById String
+  createdAt    DateTime @default(now())
+
+  student    Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  event      Event   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  selectedBy User    @relation("PerformanceTwoSelector", fields: [selectedById], references: [id])
+
+  @@unique([studentId, eventId])
+  @@index([eventId])
+  @@map("performance_two_selections")
 }
 
 model MarkEntry {

@@ -1,0 +1,1141 @@
+{
+  "info": {
+    "name": "WAD Judging System",
+    "description": "Run 'Auth > Login' first - it stores {{token}}. 'Performances > List' stores the Performance 1/2 ids. Create requests store the ids they create ({{ageGroupId}}, {{clubId}}, {{eventId}}, {{studentId}}, {{selectionId}}) for the requests after them.\n\nX-Grouping-Mode header: 1 = province (default), 2 = club, 3 = age-grouped club. Mode 3 only has All Rounders and Performance Two results.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000/api"
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "performanceOneId",
+      "value": ""
+    },
+    {
+      "key": "performanceTwoId",
+      "value": ""
+    },
+    {
+      "key": "ageGroupId",
+      "value": ""
+    },
+    {
+      "key": "clubId",
+      "value": ""
+    },
+    {
+      "key": "eventId",
+      "value": ""
+    },
+    {
+      "key": "studentId",
+      "value": ""
+    },
+    {
+      "key": "selectionId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.token !== undefined) pm.collectionVariables.set(\"token\", res.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@wadjudging.test\",\n  \"password\": \"Admin@12345\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Performances",
+      "item": [
+        {
+          "name": "List performances",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if ((res.performances.find((p) => p.order === 1) || {}).id !== undefined) pm.collectionVariables.set(\"performanceOneId\", (res.performances.find((p) => p.order === 1) || {}).id);",
+                  "if ((res.performances.find((p) => p.order === 2) || {}).id !== undefined) pm.collectionVariables.set(\"performanceTwoId\", (res.performances.find((p) => p.order === 2) || {}).id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/performances",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "performances"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Age Groups",
+      "item": [
+        {
+          "name": "List age groups",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "The default \"Open\" group is always listed first.",
+            "url": {
+              "raw": "{{baseUrl}}/age-groups",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "age-groups"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create age group (admin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.ageGroup && res.ageGroup.id !== undefined) pm.collectionVariables.set(\"ageGroupId\", res.ageGroup && res.ageGroup.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Under 19\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/age-groups",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "age-groups"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Rename age group (admin)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Under 19 (U19)\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/age-groups/{{ageGroupId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "age-groups",
+                "{{ageGroupId}}"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Clubs",
+      "item": [
+        {
+          "name": "Create club (admin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.club && res.club.id !== undefined) pm.collectionVariables.set(\"clubId\", res.club && res.club.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Colombo Gymnastics Club\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/clubs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "clubs"
+              ]
+            }
+          }
+        },
+        {
+          "name": "List clubs",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/clubs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "clubs"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Events",
+      "item": [
+        {
+          "name": "Create event for an age group (admin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.event && res.event.id !== undefined) pm.collectionVariables.set(\"eventId\", res.event && res.event.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "ageGroupId is optional - omit it for an \"Open\" event. Names are unique per name + gender + age group.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Floor Exercises\",\n  \"gender\": \"MALE\",\n  \"ageGroupId\": \"{{ageGroupId}}\",\n  \"supportsMultipleRounds\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/events",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "events"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create Open event (no ageGroupId) (admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Rings\",\n  \"gender\": \"MALE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/events",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "events"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update event age group (admin)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Omit ageGroupId to leave it unchanged; send null to reset it to \"Open\".",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Floor Exercises\",\n  \"gender\": \"MALE\",\n  \"ageGroupId\": \"{{ageGroupId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/events/{{eventId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "events",
+                "{{eventId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "List events by age group",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/events?ageGroupId={{ageGroupId}}&gender=MALE",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "events"
+              ],
+              "query": [
+                {
+                  "key": "ageGroupId",
+                  "value": "{{ageGroupId}}"
+                },
+                {
+                  "key": "gender",
+                  "value": "MALE"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Students",
+      "item": [
+        {
+          "name": "Create student - province mode (admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Grouping-Mode",
+                "value": "1",
+                "description": "1 = province, 2 = club, 3 = age-grouped club"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"S-P001\",\n  \"fullName\": \"Province Student\",\n  \"gender\": \"MALE\",\n  \"province\": \"WESTERN\",\n  \"team\": \"A\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/students",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "students"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create student - club mode (admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Grouping-Mode",
+                "value": "2",
+                "description": "1 = province, 2 = club, 3 = age-grouped club"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"S-C001\",\n  \"fullName\": \"Club Student\",\n  \"gender\": \"MALE\",\n  \"clubId\": \"{{clubId}}\",\n  \"team\": \"A\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/students",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "students"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create student - age-grouped club mode (admin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.student && res.student.id !== undefined) pm.collectionVariables.set(\"studentId\", res.student && res.student.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Grouping-Mode",
+                "value": "3",
+                "description": "1 = province, 2 = club, 3 = age-grouped club"
+              }
+            ],
+            "description": "Mode 3 requires clubId like mode 2. ageGroupId is optional - omitted means \"Open\".",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"S-AG001\",\n  \"fullName\": \"Age Group Student\",\n  \"gender\": \"MALE\",\n  \"clubId\": \"{{clubId}}\",\n  \"ageGroupId\": \"{{ageGroupId}}\",\n  \"team\": \"A\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/students",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "students"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update student age group (admin)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ageGroupId\": \"{{ageGroupId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/students/{{studentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "students",
+                "{{studentId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "List students by age group",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Grouping-Mode",
+                "value": "3",
+                "description": "1 = province, 2 = club, 3 = age-grouped club"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/students?ageGroupId={{ageGroupId}}&clubId={{clubId}}&page=1&pageSize=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "students"
+              ],
+              "query": [
+                {
+                  "key": "ageGroupId",
+                  "value": "{{ageGroupId}}"
+                },
+                {
+                  "key": "clubId",
+                  "value": "{{clubId}}"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "20"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Performance 1 marks (age-grouped club)",
+      "item": [
+        {
+          "name": "Marks roster - Performance 1",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Dropdown-driven roster: performance + event + age group + club. Club students eligible for the event only.",
+            "url": {
+              "raw": "{{baseUrl}}/age-groups/marks?performanceId={{performanceOneId}}&eventId={{eventId}}&ageGroupId={{ageGroupId}}&clubId={{clubId}}&page=1&pageSize=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "age-groups",
+                "marks"
+              ],
+              "query": [
+                {
+                  "key": "performanceId",
+                  "value": "{{performanceOneId}}"
+                },
+                {
+                  "key": "eventId",
+                  "value": "{{eventId}}"
+                },
+                {
+                  "key": "ageGroupId",
+                  "value": "{{ageGroupId}}",
+                  "description": "optional"
+                },
+                {
+                  "key": "clubId",
+                  "value": "{{clubId}}",
+                  "description": "optional"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "20"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Add Performance 1 mark",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"studentId\": \"{{studentId}}\",\n  \"eventId\": \"{{eventId}}\",\n  \"performanceId\": \"{{performanceOneId}}\",\n  \"scores\": {\n    \"D\": 5.5,\n    \"DSupervisor\": \"Nimal\",\n    \"E1\": 8.2,\n    \"E1Supervisor\": \"Kamal\",\n    \"E2\": 8.4,\n    \"E2Supervisor\": \"Sunil\",\n    \"E3\": 8.1,\n    \"E3Supervisor\": \"Amal\",\n    \"E4\": 8.3,\n    \"E4Supervisor\": \"Saman\",\n    \"P\": 0,\n    \"PSupervisor\": \"Ruwan\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/marks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "marks"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Age group overview (all events)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "No eventId: every event of the age group (default: Open) with each student's best score per event and their total, ranked high to low. Optional: clubId, gender, search, page, pageSize.",
+            "url": {
+              "raw": "{{baseUrl}}/age-groups/marks?performanceId={{performanceOneId}}&ageGroupId={{ageGroupId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "age-groups",
+                "marks"
+              ],
+              "query": [
+                {
+                  "key": "performanceId",
+                  "value": "{{performanceOneId}}"
+                },
+                {
+                  "key": "ageGroupId",
+                  "value": "{{ageGroupId}}",
+                  "description": "optional - defaults to Open"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Performance 2 Selections",
+      "item": [
+        {
+          "name": "Send students to Performance 2",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.selections && res.selections[0] && res.selections[0].id !== undefined) pm.collectionVariables.set(\"selectionId\", res.selections && res.selections[0] && res.selections[0].id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Judges or admins. Each student must be a club student of the event's gender, in its age group (an Open event takes everyone). Re-selecting is a no-op.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventId\": \"{{eventId}}\",\n  \"studentIds\": [\n    \"{{studentId}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/performance-two/selections",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "performance-two",
+                "selections"
+              ]
+            }
+          }
+        },
+        {
+          "name": "List selections",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/performance-two/selections?eventId={{eventId}}&ageGroupId={{ageGroupId}}&clubId={{clubId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "performance-two",
+                "selections"
+              ],
+              "query": [
+                {
+                  "key": "eventId",
+                  "value": "{{eventId}}"
+                },
+                {
+                  "key": "ageGroupId",
+                  "value": "{{ageGroupId}}",
+                  "description": "optional"
+                },
+                {
+                  "key": "clubId",
+                  "value": "{{clubId}}",
+                  "description": "optional"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Send students to Performance 2 by age group",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Judges or admins. Selects each student for EVERY event of the age group that matches their gender. Each student must be a club student in that age group. Already-selected pairs are skipped.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ageGroupId\": \"{{ageGroupId}}\",\n  \"studentIds\": [\n    \"{{studentId}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/performance-two/age-group-selections",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "performance-two",
+                "age-group-selections"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Remove students from Performance 2 by age group",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Removes each student from all of the age group's events. 409 if any of them already has Performance 2 marks there.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ageGroupId\": \"{{ageGroupId}}\",\n  \"studentIds\": [\n    \"{{studentId}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/performance-two/age-group-selections",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "performance-two",
+                "age-group-selections"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Performance 2 marks (age-grouped club)",
+      "item": [
+        {
+          "name": "Marks roster - Performance 2 (selected students only)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/age-groups/marks?performanceId={{performanceTwoId}}&eventId={{eventId}}&ageGroupId={{ageGroupId}}&clubId={{clubId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "age-groups",
+                "marks"
+              ],
+              "query": [
+                {
+                  "key": "performanceId",
+                  "value": "{{performanceTwoId}}"
+                },
+                {
+                  "key": "eventId",
+                  "value": "{{eventId}}"
+                },
+                {
+                  "key": "ageGroupId",
+                  "value": "{{ageGroupId}}",
+                  "description": "optional"
+                },
+                {
+                  "key": "clubId",
+                  "value": "{{clubId}}",
+                  "description": "optional"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Add Performance 2 mark",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"studentId\": \"{{studentId}}\",\n  \"eventId\": \"{{eventId}}\",\n  \"performanceId\": \"{{performanceTwoId}}\",\n  \"scores\": {\n    \"D\": 6,\n    \"DSupervisor\": \"Nimal\",\n    \"E1\": 8.5,\n    \"E1Supervisor\": \"Kamal\",\n    \"E2\": 8.6,\n    \"E2Supervisor\": \"Sunil\",\n    \"E3\": 8.4,\n    \"E3Supervisor\": \"Amal\",\n    \"E4\": 8.7,\n    \"E4Supervisor\": \"Saman\",\n    \"P\": 0,\n    \"PSupervisor\": \"Ruwan\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/marks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "marks"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Results (age-grouped club, mode 3)",
+      "item": [
+        {
+          "name": "All Rounders - age-group leaderboard",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Grouping-Mode",
+                "value": "3",
+                "description": "1 = province, 2 = club, 3 = age-grouped club"
+              }
+            ],
+            "description": "Filtered to the dropdowns picked (club, event, age group - each optional). Separate Performance 1 / Performance 2 totals; ranked on the P2 total once anyone in the age group has a P2 mark, P1 total before that.",
+            "url": {
+              "raw": "{{baseUrl}}/results/all-rounders?clubId={{clubId}}&eventId={{eventId}}&ageGroupId={{ageGroupId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "results",
+                "all-rounders"
+              ],
+              "query": [
+                {
+                  "key": "clubId",
+                  "value": "{{clubId}}"
+                },
+                {
+                  "key": "eventId",
+                  "value": "{{eventId}}"
+                },
+                {
+                  "key": "ageGroupId",
+                  "value": "{{ageGroupId}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Performance Two - selected students",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Grouping-Mode",
+                "value": "3",
+                "description": "1 = province, 2 = club, 3 = age-grouped club"
+              }
+            ],
+            "description": "Students sent through for this event, per age group, ranked on their P2 score (unscored last, rank null).",
+            "url": {
+              "raw": "{{baseUrl}}/results/performance-two?eventId={{eventId}}&ageGroupId={{ageGroupId}}&clubId={{clubId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "results",
+                "performance-two"
+              ],
+              "query": [
+                {
+                  "key": "eventId",
+                  "value": "{{eventId}}"
+                },
+                {
+                  "key": "ageGroupId",
+                  "value": "{{ageGroupId}}",
+                  "description": "optional"
+                },
+                {
+                  "key": "clubId",
+                  "value": "{{clubId}}",
+                  "description": "optional"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Team Performance - not available in mode 3 (400)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Grouping-Mode",
+                "value": "3",
+                "description": "1 = province, 2 = club, 3 = age-grouped club"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/results/team-performance?eventId={{eventId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "results",
+                "team-performance"
+              ],
+              "query": [
+                {
+                  "key": "eventId",
+                  "value": "{{eventId}}"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Undo / cleanup (run as needed)",
+      "description": "Kept last so running the collection top to bottom doesn't undo the setup the other requests rely on.",
+      "item": [
+        {
+          "name": "Remove Performance 2 selection",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "description": "409 once the student has Performance 2 marks for that event.",
+            "url": {
+              "raw": "{{baseUrl}}/performance-two/selections/{{selectionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "performance-two",
+                "selections",
+                "{{selectionId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Reset student age group to Open (admin)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ageGroupId\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/students/{{studentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "students",
+                "{{studentId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete age group (admin)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "description": "Blocked (409) for the default \"Open\" group and for groups students or events are assigned to.",
+            "url": {
+              "raw": "{{baseUrl}}/age-groups/{{ageGroupId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "age-groups",
+                "{{ageGroupId}}"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

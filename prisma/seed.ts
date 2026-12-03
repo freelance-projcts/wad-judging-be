@@ -28,9 +28,17 @@ async function main() {
     create: { name: "Performance 2", order: 2 },
   });
 
+  // The fallback age group for any student/event created without one.
+  const openAgeGroup = await prisma.ageGroup.upsert({
+    where: { name: "Open" },
+    update: { isDefault: true },
+    create: { name: "Open", isDefault: true },
+  });
+
   console.log("Seed complete:");
   console.log(`  Admin: ${admin.email} / Admin@12345`);
   console.log(`  Performances: ${performance1.name}, ${performance2.name}`);
+  console.log(`  Default age group: ${openAgeGroup.name}`);
 }
 
 main()

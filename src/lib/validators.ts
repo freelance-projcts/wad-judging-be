@@ -77,6 +77,8 @@ export const studentBaseSchema = z.object({
   // exclusivity (see the .refine() below), identically for create and update.
   province: z.enum(provinces).optional().nullable(),
   clubId: z.string().min(1).optional().nullable(),
+  // Omitted on create = the default "Open" age group; null on update resets it to Open.
+  ageGroupId: z.string().min(1).optional().nullable(),
   photoUrl: z.string().optional().nullable(),
   team: z.enum(teams).optional().nullable(),
 });
@@ -102,6 +104,21 @@ export const clubSchema = z.object({
   name: z.string().trim().min(1, "Club name is required").max(100),
 });
 
+export const ageGroupSchema = z.object({
+  name: z.string().trim().min(1, "Age group name is required").max(50),
+});
+
+export const performanceTwoSelectionSchema = z.object({
+  eventId: z.string().min(1),
+  studentIds: z.array(z.string().min(1)).min(1, "Select at least one student").max(200),
+});
+
+/** Send/remove students to Performance 2 for every event of their age group. */
+export const ageGroupPerformanceTwoSelectionSchema = z.object({
+  ageGroupId: z.string().min(1),
+  studentIds: z.array(z.string().min(1)).min(1, "Select at least one student").max(200),
+});
+
 export const eventSchema = z.object({
   name: z.string().trim().min(1, "Event name is required").max(100),
   gender: z.enum(genders),
@@ -112,6 +129,8 @@ export const eventSchema = z.object({
   // doesn't resend it. Omitted means "leave untouched" on update, and falls
   // through to the Prisma column's own @default(false) on create.
   supportsMultipleRounds: z.boolean().optional(),
+  // Same no-.default() rule: omitted on create = "Open", omitted on PATCH = untouched.
+  ageGroupId: z.string().min(1).optional().nullable(),
 });
 
 export const eventStatuses = ["OPEN", "PERFORMANCE_1_COMPLETE", "PERFORMANCE_2_COMPLETE"] as const;

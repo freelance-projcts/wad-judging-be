@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, requireSession, apiErrorResponse, parseBody, ApiError } from "@/lib/api-auth";
 import { studentUpdateSchema } from "@/lib/validators";
+import { resolveAgeGroupIdForUpdate } from "@/lib/age-groups";
 import type { Prisma } from "@prisma/client";
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -43,6 +44,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       throw new ApiError(400, "Cannot clear clubId without setting province");
     }
     // Neither key present in the body - both existing DB values untouched.
+
+    if ("ageGroupId" in data) update.ageGroupId = await resolveAgeGroupIdForUpdate(data.ageGroupId);
 
     const student = await prisma.student.update({
       where: { id },
