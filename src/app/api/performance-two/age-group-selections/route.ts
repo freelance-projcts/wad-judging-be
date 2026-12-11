@@ -7,10 +7,10 @@ import { getDefaultAgeGroup } from "@/lib/age-groups";
 import { ageGroupEventWhere } from "@/lib/age-group-overview";
 
 /**
- * Performance 2 selection by age group (age-grouped club mode): a student is
- * sent through for EVERY event of their age group that matches their gender,
- * instead of one event at a time. Each student must be a club student in the
- * given age group. Shared by POST (select) and DELETE (deselect).
+ * Performance 2 selection by age group (age-grouped club mode). eventId (or
+ * eventIds) is required - students are sent through only for those events of
+ * the age group; a request with no event gets 400 "Please select an event".
+ * Each student must be a club student in the given age group. Shared by POST (select) and DELETE (deselect).
  */
 async function resolve(body: unknown) {
   const data = parseBody(ageGroupPerformanceTwoSelectionSchema, body);
@@ -23,10 +23,20 @@ async function resolve(body: unknown) {
   ]);
   if (!ageGroup) throw new ApiError(404, "Age group not found");
 
-  const events = await prisma.event.findMany({
+  const ageGroupEvents = await prisma.event.findMany({
     where: ageGroupEventWhere(ageGroup.id, defaultAgeGroup.id),
     select: { id: true, gender: true },
   });
+
+  // The event(s) picked in the request are required - each must belong to this age group.
+  const requestedEventIds = [...new Set([...(data.eventId ? [data.eventId] : []), ...(data.eventIds ?? [])])];
+  if (requestedEventIds.length === 0) throw new ApiError(400, "Please select an event");
+  const inGroup = new Set(ageGroupEvents.map((e) => e.id));
+  const outside = requestedEventIds.filter((id) => !inGroup.has(id));
+  if (outside.length > 0) {
+    throw new ApiError(400, `Event(s) not in the ${ageGroup.name} age group: ${outside.join(", ")}`);
+  }
+  const events = ageGroupEvents.filter((e) => requestedEventIds.includes(e.id));
 
   const studentById = new Map(students.map((s) => [s.id, s]));
   const problems: string[] = [];
@@ -42,7 +52,7 @@ async function resolve(body: unknown) {
     else if (studentGroup !== ageGroup.id) problems.push(`${student.code}: not in the ${ageGroup.name} age group`);
     else {
       const own = events.filter((e) => e.gender === student.gender);
-      if (own.length === 0) problems.push(`${student.code}: ${ageGroup.name} has no events for this gender`);
+      if (own.length === 0) problems.push(`${student.code}: the selected event(s) are not for this student's gender`);
       for (const e of own) pairs.push({ studentId: student.id, eventId: e.id });
     }
   }
@@ -70,7 +80,7 @@ export async function POST(req: NextRequest) {
   }
 }
 
-/** Take students back out for all of the age group's events - blocked if any of them has Performance 2 marks there. */
+/** Take students back out for the picked events - blocked if any of them has Performance 2 marks there. */
 export async function DELETE(req: NextRequest) {
   try {
     const performanceTwo = await getPerformanceTwo();

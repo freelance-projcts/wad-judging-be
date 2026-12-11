@@ -117,6 +117,9 @@ export const performanceTwoSelectionSchema = z.object({
 export const ageGroupPerformanceTwoSelectionSchema = z.object({
   ageGroupId: z.string().min(1),
   studentIds: z.array(z.string().min(1)).min(1, "Select at least one student").max(200),
+  // At least one of eventId / eventIds is required (checked in the route: "Please select an event").
+  eventId: z.string().min(1).optional(),
+  eventIds: z.array(z.string().min(1)).min(1).max(100).optional(),
 });
 
 export const eventSchema = z.object({
