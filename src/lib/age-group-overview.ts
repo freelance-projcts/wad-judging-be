@@ -1,16 +1,23 @@
 import { prisma } from "@/lib/prisma";
 import { ApiError } from "@/lib/api-auth";
 import { getDefaultAgeGroup } from "@/lib/age-groups";
-import { getPerformanceTwo } from "@/lib/performances";
+import { getPerformanceOne, getPerformanceTwo } from "@/lib/performances";
 import type { Gender, Prisma } from "@prisma/client";
 
 /**
  * Age-grouped club mode (x-grouping-mode: 3), no event picked: every event of
  * one age group side by side. Each student of that age group gets their best
- * final score per event (for the chosen performance) and a total across the
- * events; the list is ranked by that total, high to low (unmarked last, ties
- * by code). The events are exactly those assigned to the age group - for the
- * default "Open" group that's the Open events.
+ * final score per event and a total across the events; the list is ranked by
+ * that total, high to low (unmarked last, ties by code). The events are
+ * exactly those assigned to the age group - for the default "Open" group
+ * that's the Open events.
+ *
+ * For Performance 1 every event is scored from Performance 1. For Performance
+ * 2, each event is scored from Performance 2 if the student was sent through
+ * to Performance 2 for it, and from Performance 1 otherwise - so a student
+ * picked for event D but not C totals C's Performance 1 score + D's
+ * Performance 2 score. A picked event with no Performance 2 mark yet counts as
+ * unscored until one is entered.
  */
 export interface AgeGroupOverviewFilters {
   performanceId: string;
@@ -37,12 +44,14 @@ export function ageGroupStudentWhere(ageGroupId: string, defaultAgeGroupId: stri
 }
 
 export async function getAgeGroupOverview(filters: AgeGroupOverviewFilters) {
-  const [performance, performanceTwo, defaultAgeGroup] = await Promise.all([
+  const [performance, performanceOne, performanceTwo, defaultAgeGroup] = await Promise.all([
     prisma.performance.findUnique({ where: { id: filters.performanceId } }),
+    getPerformanceOne(),
     getPerformanceTwo(),
     getDefaultAgeGroup(),
   ]);
   if (!performance) throw new ApiError(404, "Performance not found");
+  const isPerformanceTwo = performance.id === performanceTwo.id;
 
   const ageGroupId = filters.ageGroupId ?? defaultAgeGroup.id;
   const ageGroup = await prisma.ageGroup.findUnique({ where: { id: ageGroupId } });
@@ -63,7 +72,7 @@ export async function getAgeGroupOverview(filters: AgeGroupOverviewFilters) {
   ];
   if (filters.gender) and.push({ gender: filters.gender });
   // Performance 2 lists only students sent through for at least one of these events.
-  if (performance.id === performanceTwo.id) {
+  if (isPerformanceTwo) {
     and.push({ performanceTwoSelections: { some: { eventId: { in: eventIds } } } });
   }
   if (filters.q) {
@@ -84,8 +93,13 @@ export async function getAgeGroupOverview(filters: AgeGroupOverviewFilters) {
   const [bestScores, selections] = studentIds.length && eventIds.length
     ? await Promise.all([
         prisma.markEntry.groupBy({
-          by: ["studentId", "eventId"],
-          where: { performanceId: performance.id, eventId: { in: eventIds }, studentId: { in: studentIds } },
+          by: ["studentId", "eventId", "performanceId"],
+          where: {
+            // Performance 2 falls back to Performance 1 for events the student wasn't picked for.
+            performanceId: { in: isPerformanceTwo ? [performanceOne.id, performanceTwo.id] : [performance.id] },
+            eventId: { in: eventIds },
+            studentId: { in: studentIds },
+          },
           _max: { finalScore: true },
         }),
         prisma.performanceTwoSelection.findMany({
@@ -96,12 +110,14 @@ export async function getAgeGroupOverview(filters: AgeGroupOverviewFilters) {
     : [[], []];
 
   const scoreKey = (studentId: string, eventId: string) => `${studentId}:${eventId}`;
-  const scores = new Map(
-    bestScores.map((b) => [
-      scoreKey(b.studentId, b.eventId),
-      b._max.finalScore == null ? null : Number(b._max.finalScore),
-    ])
-  );
+  const bestFor = (performanceId: string) =>
+    new Map(
+      bestScores
+        .filter((b) => b.performanceId === performanceId)
+        .map((b) => [scoreKey(b.studentId, b.eventId), b._max.finalScore == null ? null : Number(b._max.finalScore)])
+    );
+  const performanceOneScores = bestFor(performanceOne.id);
+  const performanceTwoScores = bestFor(performanceTwo.id);
   const selected = new Set(selections.map((s) => scoreKey(s.studentId, s.eventId)));
 
   const summaries = new Map(
@@ -109,11 +125,26 @@ export async function getAgeGroupOverview(filters: AgeGroupOverviewFilters) {
       // A student only competes in the age group's events of their own gender.
       const eventScores = events
         .filter((e) => e.gender === m.gender)
-        .map((e) => ({
-          eventId: e.id,
-          finalScore: scores.get(scoreKey(m.id, e.id)) ?? null,
-          selectedForPerformanceTwo: selected.has(scoreKey(m.id, e.id)),
-        }));
+        .map((e) => {
+          const key = scoreKey(m.id, e.id);
+          const isSelected = selected.has(key);
+          const performanceOneScore = performanceOneScores.get(key) ?? null;
+          const performanceTwoScore = performanceTwoScores.get(key) ?? null;
+          // Which performance this event's score is counted from.
+          const scoreSource = isPerformanceTwo
+            ? isSelected
+              ? performanceTwo.id
+              : performanceOne.id
+            : performance.id;
+          return {
+            eventId: e.id,
+            finalScore: scoreSource === performanceTwo.id ? performanceTwoScore : performanceOneScore,
+            scoreSource: scoreSource === performanceTwo.id ? ("PERFORMANCE_2" as const) : ("PERFORMANCE_1" as const),
+            performanceOneScore,
+            performanceTwoScore,
+            selectedForPerformanceTwo: isSelected,
+          };
+        });
       const scored = eventScores.filter((e) => e.finalScore != null);
       const selectedCount = eventScores.filter((e) => e.selectedForPerformanceTwo).length;
       return [
