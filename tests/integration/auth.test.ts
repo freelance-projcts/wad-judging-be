@@ -9,6 +9,7 @@ describe("authentication", () => {
 
   after(async () => {
     await stopServer();
+    const client = new TestClient();
   });
 
   it("registers a new account as a JUDGE with no performance access", async () => {
