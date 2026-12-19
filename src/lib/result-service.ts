@@ -106,6 +106,35 @@ export function averageFinalScore(entries: DecimalScoreFields[]): number {
   return Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 1000) / 1000;
 }
 
+/** Every field averaged across the rounds a student has (1 or 2) - round 2 pulls each value to the mean of both. */
+export interface AveragedMark {
+  rounds: number;
+  d: number;
+  e1: number;
+  e2: number;
+  e3: number;
+  e4: number;
+  p: number;
+  /** The mean of each round's own final score. */
+  finalScore: number;
+}
+
+export function averageRoundMarks(entries: DecimalScoreFields[]): AveragedMark | null {
+  if (entries.length === 0) return null;
+  const mean = (pick: (e: DecimalScoreFields) => unknown) =>
+    Math.round((entries.reduce((sum, e) => sum + Number(pick(e)), 0) / entries.length) * 1000) / 1000;
+  return {
+    rounds: entries.length,
+    d: mean((e) => e.dScore),
+    e1: mean((e) => e.e1Score),
+    e2: mean((e) => e.e2Score),
+    e3: mean((e) => e.e3Score),
+    e4: mean((e) => e.e4Score),
+    p: mean((e) => e.penaltyScore),
+    finalScore: averageFinalScore(entries),
+  };
+}
+
 /**
  * One row per student for the given event+performance, with each round's raw
  * marks attached. By default averages whatever rounds exist - used by Top

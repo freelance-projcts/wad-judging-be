@@ -6,8 +6,8 @@ import type { Gender, Prisma } from "@prisma/client";
 
 /**
  * Age-grouped club mode (x-grouping-mode: 3), no event picked: every event of
- * one age group side by side. Each student of that age group gets their best
- * final score per event and a total across the events; the list is ranked by
+ * one age group side by side. Each student of that age group gets their final
+ * score per event (averaged across rounds for a two-round event) and a total across the events; the list is ranked by
  * that total, high to low (unmarked last, ties by code). The events are
  * exactly those assigned to the age group - for the default "Open" group
  * that's the Open events.
@@ -100,7 +100,8 @@ export async function getAgeGroupOverview(filters: AgeGroupOverviewFilters) {
             eventId: { in: eventIds },
             studentId: { in: studentIds },
           },
-          _max: { finalScore: true },
+          // A two-round event counts the mean of both rounds' final scores.
+          _avg: { finalScore: true },
         }),
         prisma.performanceTwoSelection.findMany({
           where: { eventId: { in: eventIds }, studentId: { in: studentIds } },
@@ -114,7 +115,7 @@ export async function getAgeGroupOverview(filters: AgeGroupOverviewFilters) {
     new Map(
       bestScores
         .filter((b) => b.performanceId === performanceId)
-        .map((b) => [scoreKey(b.studentId, b.eventId), b._max.finalScore == null ? null : Number(b._max.finalScore)])
+        .map((b) => [scoreKey(b.studentId, b.eventId), b._avg.finalScore == null ? null : Math.round(Number(b._avg.finalScore) * 1000) / 1000])
     );
   const performanceOneScores = bestFor(performanceOne.id);
   const performanceTwoScores = bestFor(performanceTwo.id);

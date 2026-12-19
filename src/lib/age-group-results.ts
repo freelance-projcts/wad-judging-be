@@ -4,8 +4,10 @@ import { getDefaultAgeGroup, isEventOpenToAgeGroup } from "@/lib/age-groups";
 import {
   assignRanks,
   averageFinalScore,
+  averageRoundMarks,
   requireEvent,
   toRoundMarks,
+  type AveragedMark,
   type RoundMark,
 } from "@/lib/result-service";
 import type { Gender, Prisma, Team } from "@prisma/client";
@@ -37,7 +39,10 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
 
 export interface AgeGroupPerformanceScore {
   hasMark: boolean;
+  /** Mean of both rounds' final scores once round 2 is in; round 1's alone before that. */
   finalScore: number | null;
+  /** D, E1-E4, P and final each averaged across the rounds entered. */
+  average: AveragedMark | null;
   marks: RoundMark[];
 }
 export interface AgeGroupAllRounderEvent {
@@ -80,6 +85,7 @@ function toPerformanceScore(rounds: Parameters<typeof toRoundMarks>[0]): AgeGrou
   return {
     hasMark: rounds.length > 0,
     finalScore: rounds.length > 0 ? averageFinalScore(rounds) : null,
+    average: averageRoundMarks(rounds),
     marks: toRoundMarks(rounds),
   };
 }
@@ -129,13 +135,12 @@ export async function getAgeGroupAllRounderResults(filters?: {
   const ageGroupById = new Map(ageGroups.map((g) => [g.id, g]));
   const studentIds = students.map((s) => s.id);
 
-  // Round 1 only - All Rounders is a "round 1 exclusively" view in every mode.
+  // Every round counts, averaged: a two-round event's score is the mean of both rounds.
   const [marks, selections] = studentIds.length
     ? await Promise.all([
         prisma.markEntry.findMany({
           where: {
             studentId: { in: studentIds },
-            round: 1,
             performanceId: { in: [performanceOne.id, performanceTwo.id] },
           },
         }),
@@ -229,6 +234,8 @@ export interface AgeGroupPerformanceTwoStudentRow {
   team: TeamValue | null;
   hasMark: boolean;
   finalScore: number | null;
+  /** D, E1-E4, P and final each averaged across the rounds entered. */
+  average: AveragedMark | null;
   marks: RoundMark[];
   selectedAt: Date;
   selectedBy: { id: string; name: string };
@@ -299,6 +306,7 @@ export async function getAgeGroupPerformanceTwoResults(
       team: student.team as TeamValue | null,
       hasMark: score.hasMark,
       finalScore: score.finalScore,
+      average: score.average,
       marks: score.marks,
       selectedAt: selection.createdAt,
       selectedBy: selection.selectedBy,

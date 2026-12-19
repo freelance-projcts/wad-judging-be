@@ -5,6 +5,7 @@ import { attachMarksToStudents } from "@/lib/mark-service";
 import { getPerformanceTwo } from "@/lib/performances";
 import { getDefaultAgeGroup } from "@/lib/age-groups";
 import { getAgeGroupOverview } from "@/lib/age-group-overview";
+import { averageRoundMarks } from "@/lib/result-service";
 import { Gender } from "@prisma/client";
 import type { Prisma } from "@prisma/client";
 
@@ -24,12 +25,14 @@ function parsePositiveInt(value: string | null, fallback: number, max?: number):
  * only the students judges sent through for this event are listed. Each
  * student carries their marks for the chosen performance + event, the same
  * pendingEditRequest flag as GET /api/students/marks, and whether they're
- * selected for Performance 2. Students are ordered by their best final score
- * (high to low), unmarked students last.
+ * selected for Performance 2, plus averageMark: D, E1-E4, P and the final score
+ * each averaged across the rounds entered (a two-round event's round 2 makes
+ * every value the mean of both rounds). Students are ordered by that averaged
+ * final score (high to low), unmarked students last.
  *
  * Without eventId it returns the age-group overview instead (mode "AGE_GROUP"):
  * every event of ageGroupId (default: the "Open" group) with each student's
- * best score per event and their total, ranked by total - see
+ * round-averaged score per event and their total, ranked by total - see
  * getAgeGroupOverview. Extra optional filter there: gender.
  */
 export async function GET(req: NextRequest) {
@@ -94,8 +97,8 @@ export async function GET(req: NextRequest) {
     }
     const where: Prisma.StudentWhereInput = { AND: and };
 
-    // Highest mark first: each student is ranked by their best final score
-    // for this performance + event (across rounds); unmarked students go last,
+    // Highest mark first: each student is ranked by their final score for this
+    // performance + event averaged across rounds; unmarked students go last,
     // ties and unmarked are ordered by code. Sorting needs every match, so the
     // page is sliced after ranking.
     const matches = await prisma.student.findMany({ where, select: { id: true, code: true } });
@@ -103,11 +106,11 @@ export async function GET(req: NextRequest) {
       ? await prisma.markEntry.groupBy({
           by: ["studentId"],
           where: { eventId, performanceId: performance.id, studentId: { in: matches.map((m) => m.id) } },
-          _max: { finalScore: true },
+          _avg: { finalScore: true },
         })
       : [];
     const bestByStudent = new Map(
-      bestScores.map((b) => [b.studentId, b._max.finalScore == null ? null : Number(b._max.finalScore)])
+      bestScores.map((b) => [b.studentId, b._avg.finalScore == null ? null : Number(b._avg.finalScore)])
     );
     const ranked = [...matches].sort((a, b) => {
       const sa = bestByStudent.get(a.id) ?? null;
@@ -147,7 +150,11 @@ export async function GET(req: NextRequest) {
       eventName: event.name,
       performanceId: performance.id,
       performanceName: performance.name,
-      items: withMarks.map((s) => ({ ...s, selectedForPerformanceTwo: selectedIds.has(s.id) })),
+      items: withMarks.map((s) => ({
+        ...s,
+        averageMark: averageRoundMarks(s.marks),
+        selectedForPerformanceTwo: selectedIds.has(s.id),
+      })),
       total,
       page,
       pageSize,
