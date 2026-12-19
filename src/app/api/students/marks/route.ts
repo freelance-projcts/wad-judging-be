@@ -4,6 +4,7 @@ import { requirePerformanceAccess, apiErrorResponse, ApiError } from "@/lib/api-
 import { genders, provinces, teams, normalizeEnumParam } from "@/lib/validators";
 import { attachMarksToStudents } from "@/lib/mark-service";
 import { getGroupingMode, studentWhereForGroupingMode } from "@/lib/grouping";
+import { averageRoundMarks } from "@/lib/result-service";
 import type { Prisma } from "@prisma/client";
 
 const DEFAULT_PAGE_SIZE = 20;
@@ -20,7 +21,8 @@ function parsePositiveInt(value: string | null, fallback: number, max?: number):
  * (filtered the same way as GET /api/students), each with their mark(s) for
  * this event+performance if any, and whether a PENDING edit request already
  * exists for it - so the UI can show "pending approval" instead of letting a
- * judge file a duplicate request.
+ * judge file a duplicate request. In age-grouped mode (X-Grouping-Mode: 3)
+ * each student also carries averageMark - every value averaged across rounds.
  */
 export async function GET(req: NextRequest) {
   try {
@@ -44,8 +46,9 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ items: [], total: 0, page, pageSize, totalPages: 0 });
     }
 
-    // X-Grouping-Mode: "1" (default) = province students only, "2" = club students only.
-    const where: Prisma.StudentWhereInput = studentWhereForGroupingMode(await getGroupingMode());
+    // X-Grouping-Mode: "1" (default) = province students only, "2"/"3" = club students only.
+    const mode = await getGroupingMode();
+    const where: Prisma.StudentWhereInput = studentWhereForGroupingMode(mode);
     if (q) {
       where.OR = [
         { fullName: { contains: q, mode: "insensitive" } },
@@ -67,7 +70,10 @@ export async function GET(req: NextRequest) {
       prisma.student.count({ where }),
     ]);
 
-    const items = await attachMarksToStudents(students, eventId, performanceId);
+    const withMarks = await attachMarksToStudents(students, eventId, performanceId);
+    // Age-grouped mode: D, E1-E4, P and final each averaged across both rounds once round 2 is in.
+    const items =
+      mode === "AGE_CLUB" ? withMarks.map((s) => ({ ...s, averageMark: averageRoundMarks(s.marks) })) : withMarks;
 
     return NextResponse.json({
       items,
